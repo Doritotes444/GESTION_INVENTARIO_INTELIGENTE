@@ -7,6 +7,7 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app import models
+from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.schemas.producto import ProductoActualizar, ProductoCrear
 
 _EXTENSIONES_PERMITIDAS = {"jpg", "jpeg", "png", "webp"}
@@ -59,15 +60,8 @@ def _validar_codigo_barras_unico(
 # ---------------------------------------------------------------------------
 
 def crear_producto(data: ProductoCrear, db: Session, commit: bool = True) -> models.Producto:
-    # pre-check: empresa existe
-    if not db.query(models.Empresa).filter(
-        models.Empresa.id == data.empresa_id,
-        models.Empresa.is_active.is_(True),
-    ).first():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Empresa no encontrada",
-        )
+    # pre-check: empresa activa vía fachada pública (ADR-006 / S3-4)
+    AuthTenancyFacade.ensure_active_company(empresa_id=data.empresa_id, db=db)
 
     # pre-check: código de barras único por empresa activa (ADR-006: no reactivar inactivos)
     _validar_codigo_barras_unico(data.codigo_barras, data.empresa_id, db)
@@ -104,6 +98,7 @@ def reabastecer_producto(
 ) -> models.Producto:
     """Incrementa el stock de un producto existente con lock pesimista y actualiza costos/precios opcionalmente."""
     from decimal import Decimal
+    AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
     producto = (
         db.query(models.Producto)
         .filter(
@@ -142,15 +137,7 @@ def obtener_producto_por_id(
 
 
 def obtener_productos_empresa(empresa_id: UUID, db: Session) -> dict:
-    empresa = db.query(models.Empresa).filter(
-        models.Empresa.id == empresa_id,
-        models.Empresa.is_active.is_(True),
-    ).first()
-    if not empresa:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Empresa no encontrada",
-        )
+    empresa = AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
 
     productos = db.query(models.Producto).filter(
         models.Producto.empresa_id == empresa_id,
@@ -170,6 +157,7 @@ def actualizar_producto(
     data: ProductoActualizar,
     db: Session,
 ) -> models.Producto:
+    AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
     producto = _obtener_producto_activo(producto_id, empresa_id, db)
 
     # pre-check: nuevo código de barras no colisiona con otro producto de la misma empresa
@@ -189,6 +177,7 @@ def actualizar_producto(
 
 def eliminar_producto(producto_id: UUID, empresa_id: UUID, db: Session) -> None:
     """Soft delete: pone is_active=False, no borra el registro físicamente."""
+    AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
     producto = _obtener_producto_activo(producto_id, empresa_id, db)
     producto.is_active = False
     db.commit()
@@ -200,6 +189,7 @@ async def guardar_imagen_producto(
     file: UploadFile,
     db: Session,
 ) -> str:
+    AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
     producto = _obtener_producto_activo(producto_id, empresa_id, db)
 
     # Validar extensión del archivo

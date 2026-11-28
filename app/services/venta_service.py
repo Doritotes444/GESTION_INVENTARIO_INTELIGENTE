@@ -38,6 +38,8 @@ def registrar_venta(
             detail="No tienes permiso para operar en esta empresa",
         )
 
+    AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
+
     nueva_venta = models.Venta(
         empresa_id=empresa_id,
         total=Decimal("0.00"),
@@ -135,6 +137,8 @@ def obtener_actividad_ventas(
     """
     Return chronological LIFO sales activity for a commercial day in Colombia (America/Bogota).
     """
+    AuthTenancyFacade.ensure_active_company(empresa_id=admin_user.empresa_id, db=db)
+
     if not fecha:
         fecha_dt = datetime.now(COLOMBIA_TZ).date()
     else:

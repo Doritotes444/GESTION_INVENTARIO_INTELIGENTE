@@ -6,6 +6,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app import models
+from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.database import get_db
 from app.models import RolUsuario
 from app.services.auth_service import ALGORITHM, SECRET_KEY
@@ -48,16 +49,7 @@ def get_current_user(
             detail="Usuario desactivado. Contacta al administrador.",
         )
 
-    empresa = db.query(models.Empresa).filter(
-        models.Empresa.id == usuario.empresa_id,
-        models.Empresa.is_active.is_(True),
-    ).first()
-
-    if not empresa:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Empresa inactiva o no encontrada",
-        )
+    AuthTenancyFacade.ensure_active_company(empresa_id=usuario.empresa_id, db=db)
 
     return usuario
 
@@ -70,6 +62,8 @@ def require_pro_entitlement(
     
     Aplica principio Fail-Closed y aislamiento estricto por empresa.
     """
+    AuthTenancyFacade.ensure_active_company(empresa_id=current_user.empresa_id, db=db)
+
     empresa = db.query(models.Empresa).filter(
         models.Empresa.id == current_user.empresa_id,
         models.Empresa.is_active.is_(True),

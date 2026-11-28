@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models
+from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.schemas.producto import ProductoCrear
 from app.schemas.venta import DetalleVentaCrear, VentaCrear
 from app.services import producto_service, venta_service
@@ -70,6 +71,7 @@ class AgentOrchestrator:
     ) -> dict[str, Any]:
         """Punto de entrada principal para procesar mensajes del usuario."""
         empresa_id = current_user.empresa_id
+        AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
         conv_id = conversation_id or f"conv_{uuid.uuid4().hex[:12]}"
 
         # 1. Recuperar contexto de sesión previa
@@ -1073,6 +1075,7 @@ class AgentOrchestrator:
         db: Session,
     ) -> dict[str, Any]:
         empresa_id = current_user.empresa_id
+        AuthTenancyFacade.ensure_active_company(empresa_id=empresa_id, db=db)
         pending = session["pending_command"]
         command_id = pending["command_id"]
         action = pending["action"]

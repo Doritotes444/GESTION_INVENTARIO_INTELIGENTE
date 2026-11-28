@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models
+from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.schemas.soporte import TicketCrear, TicketListOut, TicketOut, TicketResponder
@@ -21,6 +22,8 @@ def crear_ticket(
     Crea un nuevo ticket de soporte con el mensaje inicial del usuario.
     Registra automáticamente el primer mensaje asociado al ticket.
     """
+    AuthTenancyFacade.ensure_active_company(empresa_id=current_user.empresa_id, db=db)
+
     ticket = models.SoporteTicket(
         empresa_id=current_user.empresa_id,
         usuario_id=current_user.id,
@@ -97,6 +100,11 @@ def solicitar_upgrade_pro(
     Crea un ticket de soporte automático para el superadmin.
     Idempotente: devuelve 409 si ya fue solicitado.
     """
+    empresa = AuthTenancyFacade.ensure_active_company(
+        empresa_id=current_user.empresa_id,
+        db=db,
+    )
+
     # Verificar si ya existe una solicitud abierta para evitar spam
     ticket_existente = (
         db.query(models.SoporteTicket)
@@ -114,10 +122,6 @@ def solicitar_upgrade_pro(
             status_code=status.HTTP_409_CONFLICT,
             detail="El upgrade ya fue solicitado. El equipo de soporte revisará tu caso.",
         )
-
-    empresa = db.query(models.Empresa).filter(
-        models.Empresa.id == current_user.empresa_id
-    ).first()
 
     ticket = models.SoporteTicket(
         empresa_id=current_user.empresa_id,
@@ -155,6 +159,8 @@ def responder_ticket(
     Añade una respuesta del usuario a un ticket de soporte.
     No permite responder tickets cerrados.
     """
+    AuthTenancyFacade.ensure_active_company(empresa_id=current_user.empresa_id, db=db)
+
     ticket = (
         db.query(models.SoporteTicket)
         .filter(

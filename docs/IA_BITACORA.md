@@ -1147,3 +1147,26 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Enmienda autorizada `S3-3A` (router de reportes):** el hallazgo residual de `app/routers/reportes.py` fue atendido con el cambio mínimo a `detalle.producto_nombre_snapshot` y la prueba `tests/unit/test_reportes_snapshot_export.py`. La prueba falló primero con `AttributeError` porque la relación `.producto` ya no existe; después pasó y comprobó que el Excel conserva el nombre histórico desde el snapshot. La migración `015` también pasó nuevamente contra PostgreSQL real (`1 passed`). `DAT-03` sigue abierto hasta completar `S3-4` y `S3-5`.
 
 > **La IA asistió en TDD, migración `015`, snapshots, verificación PostgreSQL/cobertura y documentación; las decisiones de alcance y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-28 — S3-4: Validación centralizada de empresa activa vía `AuthTenancyFacade.ensure_active_company()`
+
+### Auditoría previa e intervención en los 5 archivos autorizados
+
+1. **`app/services/producto_service.py` (`inventario`):** eliminadas las 2 consultas directas a `models.Empresa` (`crear_producto`, `obtener_productos_empresa`) y protegidas todas las escrituras (`crear_producto`, `reabastecer_producto`, `actualizar_producto`, `eliminar_producto`, `guardar_imagen_producto`) mediante `AuthTenancyFacade.ensure_active_company()`.
+2. **`app/services/venta_service.py` (`pos_ventas`):** añadida validación `AuthTenancyFacade.ensure_active_company()` en `registrar_venta()` (escritura atómica) y `obtener_actividad_ventas()` (además de la existente en `obtener_ventas_empresa()`).
+3. **`app/routers/soporte.py` (`soporte_crm`):** eliminada la consulta directa a `models.Empresa` (sin filtro `is_active`) en `solicitar_upgrade_pro()` y protegidas todas las escrituras (`crear_ticket`, `solicitar_upgrade_pro`, `responder_ticket`) mediante `AuthTenancyFacade.ensure_active_company()`.
+4. **`app/services/agente/agent_orchestrator.py` (`agente_ia`):** añadida validación `AuthTenancyFacade.ensure_active_company()` en `procesar_mensaje()` y al inicio de `_ejecutar_pending_command()` antes de crear `models.AgentCommand` o entrar al bloque `try/except`.
+5. **`app/dependencies.py` (autenticación JWT):** reemplazada la consulta directa a `models.Empresa` + `403` en `get_current_user()` por `AuthTenancyFacade.ensure_active_company()`, unificando el contrato anti-enumeración HTTP `404` (`"Empresa no encontrada"`) tanto para empresa inexistente como inactiva; en `require_pro_entitlement()` se invoca la fachada primero y se conserva únicamente la lectura de `trial_expires_at` para `entitlement_service` hasta Sprint 4 (`S4-1`).
+6. **Intactos fuera de alcance:** consultas propias de `auth_tenancy` / administración (`auth_tenancy/internal/service.py`, `auth_service.py`, `empresa_service.py`, `usuario_service.py`, `entitlement_service.py`, `superadmin.py`), proyección de lectura `app/routers/dashboard.py:88`, modelos, migraciones `014`/`015`, snapshots y frontend.
+
+### Evidencia TDD RED → GREEN y verificaciones ejecutadas
+
+- **TDD RED (antes de editar producción):** `pytest tests/module_integration/test_s3_4_tenancy_facade_validation.py -v` → **`5 failed, 1 passed`** (`RED_EXIT=1`).
+- **TDD GREEN (nuevas y afectadas):** `pytest tests/module_integration/test_s3_4_tenancy_facade_validation.py tests/unit/test_domain_unit.py -q` → **`11 passed, 1 warning in 3.93s`** (`exit 0`).
+- **Suite completa:** `pytest tests -q -rs` → **`116 passed, 0 failed, 0 skipped, 13 warnings in 61.78s`** (`exit 0`).
+- **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 147 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+- **Estado de `DAT-03`:** sigue abierto hasta completar `S3-5`.
+
+> **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**

@@ -1,9 +1,11 @@
 """Pure domain unit tests for schemas, intent parser, and platform contracts (TC-001..TC-012)."""
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
-import uuid
+
 import pytest
 
+from app.auth_tenancy.api.facade import AuthTenancyFacade
 from app.inventario.api.contracts import StockDeductionResultDTO
 from app.inventario.api.facade import InventarioFacade
 from app.platform.errors import ErrorDetail, StandardErrorPayload
@@ -113,6 +115,11 @@ def test_registrar_venta_orders_detalles_by_producto_id_deterministically_unit(m
             unidad_medida="unidad",
         )
 
+    monkeypatch.setattr(
+        AuthTenancyFacade,
+        "ensure_active_company",
+        staticmethod(lambda empresa_id, db: None),
+    )
     monkeypatch.setattr(
         InventarioFacade,
         "validar_y_descontar_stock_atomic",

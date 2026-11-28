@@ -1119,13 +1119,19 @@ teclado + LCP), YA que el guion usa las tomas reales. Luego QA1 (Gemini) del lan
 >     - **Suite completa y cobertura:** **`109 passed, 0 failed, 0 skipped`** (`79.47s`), cobertura global **`81.42%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`).
 >     - **Controles estáticos:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`), `compileall` (`exit 0`), `git diff --check` (`exit 0`).
 >     - **Enmienda autorizada `S3-3A` (router de reportes):** se sustituyó la lectura residual de relación ORM `detalle.producto.nombre` por `detalle.producto_nombre_snapshot` en la exportación Excel. TDD independiente: **RED** `1 failed` con `AttributeError` al no existir `.producto`; **GREEN** `1 passed` verificando que el `.xlsx` conserva `Café Histórico 250g` únicamente desde el snapshot. La integración de migración `015` contra PostgreSQL real pasó nuevamente: **`1 passed`**. **`DAT-03` sigue abierto hasta completar `S3-4` y `S3-5`.**
-> - [ ] **S3-4 — Validación de tenant activo por `AuthTenancyFacade` en escrituras cross-module:**
+> - [x] **S3-4 — Validación de tenant activo por `AuthTenancyFacade` en escrituras cross-module (completado localmente; `DAT-03` pendiente de `S3-5`):**
 >   - **Objetivo:** Reemplazar queries directas a `models.Empresa` y blindar escrituras en `inventario`, `pos_ventas`, `soporte_crm`, `agente_ia` y `dependencies.py` invocando `AuthTenancyFacade.ensure_active_company()` con contrato `404` uniforme.
->   - **Archivo / área afectada:** `app/services/producto_service.py`, `venta_service.py`, `app/routers/soporte.py`, `app/services/agente/agent_orchestrator.py`, `app/dependencies.py`.
+>   - **Archivo / área afectada:** `app/services/producto_service.py`, `app/services/venta_service.py`, `app/routers/soporte.py`, `app/services/agente/agent_orchestrator.py`, `app/dependencies.py`, `tests/module_integration/test_s3_4_tenancy_facade_validation.py`, `tests/unit/test_domain_unit.py`.
 >   - **Dependencia:** S3-2, S3-3.
 >   - **Riesgo:** Alto (afecta todas las escrituras de negocio y dependencias JWT).
->   - **Comando exacto de verificación:** `.\.venv\Scripts\pytest.exe tests/ -q`
+>   - **Comando exacto de verificación:** `.\.venv\Scripts\pytest.exe tests/module_integration/test_s3_4_tenancy_facade_validation.py tests/unit/test_domain_unit.py -q && .\.venv\Scripts\pytest.exe tests -q && .\.venv\Scripts\ruff.exe check app && .\.venv\Scripts\lint-imports.exe && .\.venv\Scripts\python.exe -m compileall -q app tests && git diff --check`
 >   - **Criterio de salida medible:** 100% de suite pasa y toda escritura con `empresa_id` inexistente o inactiva responde `404` uniforme (sin enumeración de tenants).
+>   - **Evidencia verificada (2026-11-28, local `.venv` Python `3.12.13` + PostgreSQL `gestion_neiva_test`):**
+>     - **TDD RED (antes de producción):** `5 failed, 1 passed` (`RED_EXIT=1`) sobre `tests/module_integration/test_s3_4_tenancy_facade_validation.py` (fallaron imports/consultas directas, `pos_ventas`, `soporte_crm`, `agente_ia` y `dependencies.get_current_user` que devolvía `403`).
+>     - **TDD GREEN (nuevas y afectadas):** `pytest tests/module_integration/test_s3_4_tenancy_facade_validation.py tests/unit/test_domain_unit.py -q` → **`11 passed, 1 warning in 3.93s`** (`exit 0`).
+>     - **Suite completa:** `pytest tests -q -rs` → **`116 passed, 0 failed, 0 skipped, 13 warnings in 61.78s`** (`exit 0`, incluye PostgreSQL real sin omisiones).
+>     - **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 147 dependencias), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+>     - **Notas de alcance:** `require_pro_entitlement()` en `app/dependencies.py` valida primero vía `AuthTenancyFacade.ensure_active_company()` y conserva la lectura de `trial_expires_at` para `entitlement_service` hasta Sprint 4 (`S4-1`); `app/routers/dashboard.py:88` (proyección de lectura fuera de alcance) queda diferido a `S4-3`. **`DAT-03` sigue abierto hasta completar `S3-5`.**
 > - [ ] **S3-5 — Suite de pruebas de aislamiento `DAT-03`, verificación final y sincronización documental:**
 >   - **Objetivo:** Consolidar suite de aislamiento por fachada, FKs internas intactas, snapshots y rollback; sincronizar `02-domain/module-boundaries.md` y `06-data/*` a migración `015` y cerrar formalmente `DAT-03`.
 >   - **Archivo / área afectada:** `tests/module_integration/test_dat03_tenancy_isolation.py`, `02-domain/module-boundaries.md`, `06-data/*`.
