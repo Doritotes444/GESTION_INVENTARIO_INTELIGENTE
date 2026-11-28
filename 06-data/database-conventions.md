@@ -12,6 +12,9 @@ tables exclusively. Per **ADR-004**, **no foreign key constraint crosses a modul
 
 A write spanning two modules commits within the same database transaction. What moves
 is who validates the reference: the facade check replaces the database `REFERENCES` constraint.
+At revision `015`, exactly 3 internal foreign keys remain; all tenant `empresa_id`
+references outside `auth_tenancy` are non-null indexed UUIDs and writes validate the
+tenant through `AuthTenancyFacade.ensure_active_company()`.
 
 ## Naming rules
 
@@ -24,7 +27,12 @@ is who validates the reference: the facade check replaces the database `REFERENC
 | Cross-module reference | `<target_concept>_id` (plain UUID) | `producto_id`, `usuario_id` |
 | Boolean | prefixed `is_` or `has_` | `is_active`, `is_admin` |
 | Index | `idx_<table>_<column(s)>` | `idx_productos_empresa`, `idx_ventas_empresa_fecha` |
-| Unique constraint | `uq_<table>_<column(s)>` | `uq_producto_empresa_barras` |
+| Unique constraint / partial unique index | `uq_<table>_<column(s)>` | `uq_producto_empresa_barras_activo` |
+
+`productos` uses the partial unique index `uq_producto_empresa_barras_activo` on
+`(empresa_id, codigo_barras) WHERE is_active IS TRUE`. This permits a new UUID when a
+previous product with the same barcode was soft-deleted, while preventing two active
+products with that barcode in the same tenant.
 
 ## Audit columns and soft deletes
 

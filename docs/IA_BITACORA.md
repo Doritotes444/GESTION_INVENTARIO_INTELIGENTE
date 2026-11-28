@@ -1170,3 +1170,16 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado de `DAT-03`:** sigue abierto hasta completar `S3-5`.
 
 > **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-28 — S3-5A/B: contrato ejecutable y sincronización documental de DAT-03
+
+- **TDD RED:** `tests/module_integration/test_dat03_tenancy_isolation.py` falló como se esperaba porque `02-domain/module-boundaries.md` y `06-data/` seguían describiendo el estado anterior a las migraciones `014`/`015`.
+- **Contrato GREEN:** `3 passed` confirma 3 FKs internas exactas, 0 FKs cross-module, UUID de tenancy indexados, snapshots de `DetalleVenta` y consumo exclusivo de la fachada pública en módulos cross-module.
+- **Documentación sincronizada:** `02-domain/module-boundaries.md`, `06-data/README.md`, `database-conventions.md`, `models.md` y `migrations.md` describen ahora la eliminación de las 4 FKs de tenancy (`014`), snapshots e índice único parcial activo (`015`), y el uso de `AuthTenancyFacade.ensure_active_company()`.
+- **PostgreSQL real:** pruebas de `DAT-03`, migración `014` y migración `015` → **`10 passed, 1 warning in 13.15s`**. Ciclo explícito `alembic upgrade head → downgrade -1 → upgrade head` terminó en **`015 (head)`**.
+- **Controles estáticos:** `ruff`, `lint-imports` (`7 kept`), `compileall` y `git diff --check` en verde.
+- **Estado:** S3-5A/B completadas; S3-5C y el cierre de `DAT-03` permanecen pendientes de suite completa, cobertura y CI del commit correspondiente.
+
+> **La IA asistió en diseño de pruebas, sincronización documental y verificación; las decisiones y validación final corresponden al equipo humano.**

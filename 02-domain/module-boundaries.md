@@ -27,6 +27,13 @@ else **internal**, enforced by `import-linter`.
 
 To satisfy **Table Ownership**, no database `FOREIGN KEY` crosses a module boundary:
 
+At Alembic head (`015`), the schema has exactly **3 internal foreign keys**:
+`usuarios.empresa_id -> empresas.id`, `detalles_venta.venta_id -> ventas.id`, and
+`soporte_mensajes.ticket_id -> soporte_tickets.id`. Tenant references in
+`productos`, `ventas`, `soporte_tickets`, and `agent_commands` are non-null indexed
+UUIDs without a database FK. Cross-module writes validate an active tenant through
+`AuthTenancyFacade.ensure_active_company()` before persisting data.
+
 1. `detalles_venta.producto_id` is a plain `UUID` column. `pos_ventas` verifies the product
    and fetches frozen price snapshots via `InventarioFacade.validar_y_descontar_stock_atomic()`.
 2. `ventas.usuario_id` is a plain `UUID` column with an immutable `vendedor_nombre_snapshot`
@@ -41,6 +48,10 @@ To satisfy **Table Ownership**, no database `FOREIGN KEY` crosses a module bound
 | Two modules write to the same table | Ownership is broken; combine or split the entities |
 | A database migration adds a `REFERENCES` across modules | Violates table isolation; replace with UUID and facade validation |
 | Circular dependencies between facades | The boundary was drawn in the wrong place |
+
+Historical sales read the immutable `producto_nombre_snapshot`,
+`producto_codigo_snapshot`, and `producto_unidad_snapshot` fields in
+`detalles_venta`; they never require a live `Producto` ORM relationship.
 
 ---
 

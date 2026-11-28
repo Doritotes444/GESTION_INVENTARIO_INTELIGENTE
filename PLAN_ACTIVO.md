@@ -1139,6 +1139,9 @@ teclado + LCP), YA que el guion usa las tomas reales. Luego QA1 (Gemini) del lan
 >   - **Riesgo:** Medio (requiere PostgreSQL de prueba).
 >   - **Comando exacto de verificación:** `.\.venv\Scripts\pytest.exe tests/module_integration/test_dat03_tenancy_isolation.py tests/integration/postgres/ -v`
 >   - **Criterio de salida medible:** 100% de pruebas `DAT-03` y rollback en verde; docs `06-data/` sincronizadas a migraciones `014`/`015`; cierre formal de `DAT-03`.
+>   - [x] **S3-5A — Contrato ejecutable de cierre:** creado `tests/module_integration/test_dat03_tenancy_isolation.py`; falló primero porque las guías declaraban el estado previo a `014`/`015` y pasó después de sincronizarlas. Consolida: 3 FKs internas exactas, 0 FKs cross-module, UUID indexados de tenancy, snapshots de venta y uso exclusivo de la fachada pública. **Verificación GREEN:** `3 passed`.
+>   - [x] **S3-5B — Documentación de arquitectura y datos:** sincronizados `02-domain/module-boundaries.md`, `06-data/README.md`, `database-conventions.md`, `models.md` y `migrations.md` a las revisiones `014`/`015`, sin editar ADRs aceptados. **Verificación GREEN:** suite `S3-5A`, `ruff` y `git diff --check`.
+>   - [ ] **S3-5C — Certificación final y evidencia:** ciclo PostgreSQL local `alembic upgrade head → downgrade -1 → upgrade head` terminado en `015 (head)` y pruebas específicas `DAT-03`/migraciones en verde (`10 passed`). Pendiente: suite completa, compuertas de cobertura y CI posterior al commit; solo entonces se marca S3-5 y se declara `DAT-03` cerrado. **Verificación:** comandos de salida de S3-5 y CI posterior al commit.
 >
 > ### Sprint 4 — Rutas por fachadas y cierre de sustentación
 > - [ ] **S4-1 — Migración de routers `auth`, `empresas` y `usuarios` a `AuthTenancyFacade`:**

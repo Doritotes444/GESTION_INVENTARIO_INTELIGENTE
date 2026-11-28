@@ -23,11 +23,15 @@ Every schema change is tracked in `alembic/versions/` and applied sequentially v
 | 011 | `011_remover_modulos_erp.py` | `system` | **Pruned ERP tables permanently** (`compras`, `cxp`, `abonos`, `proveedores`) |
 | 012 | `012_rbac_nombre_usuario_y_trazabilidad_ventas.py` | `auth_tenancy`, `pos_ventas` | Adds `nombre` in usuarios and `vendedor_nombre_snapshot` in ventas |
 | 013 | `013_desacoplar_fks_entre_modulos.py` | `pos_ventas`, `soporte_crm` | Drops cross-module DB foreign keys per **ADR-004** and adds UUID lookup indexes |
+| 014 | `014_desacoplar_fks_tenancy_empresa_id.py` | `inventario`, `pos_ventas`, `soporte_crm`, `agente_ia` | Removes the 4 cross-module tenant FKs to `empresas`, keeps indexed UUID tenancy columns, and provides a guarded rollback |
+| 015 | `015_snapshots_detalles_venta_y_unicidad_activa_productos.py` | `pos_ventas`, `inventario` | Adds product snapshots with safe backfill and replaces global barcode uniqueness with active-only partial index `uq_producto_empresa_barras_activo` |
 
 ## Rollback rules
 
 Every migration file must supply a matching `downgrade()` function. In CI, every pull
 request applying a migration is tested bidirectionally (`upgrade head` -> `downgrade -1` -> `upgrade head`).
+Migrations `014` and `015` additionally have PostgreSQL integration tests that verify
+the guarded rollback, historical snapshot backfill, and the active-only barcode index.
 
 ---
 
