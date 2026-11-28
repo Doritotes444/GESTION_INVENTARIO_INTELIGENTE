@@ -49,6 +49,12 @@ def lock_and_deduct_stock(
     producto.cantidad_actual -= cantidad
     subtotal = producto.precio_venta * cantidad
 
+    unidad_valor = (
+        producto.unidad_medida.value
+        if hasattr(producto.unidad_medida, "value")
+        else str(producto.unidad_medida)
+    )
+
     return StockDeductionResultDTO(
         producto_id=producto.id,
         nombre=producto.nombre,
@@ -56,4 +62,6 @@ def lock_and_deduct_stock(
         cantidad_descontada=cantidad,
         subtotal=subtotal,
         stock_restante=producto.cantidad_actual,
+        codigo_barras=producto.codigo_barras,
+        unidad_medida=unidad_valor,
     )

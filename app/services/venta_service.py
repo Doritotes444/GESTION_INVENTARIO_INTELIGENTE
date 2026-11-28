@@ -69,6 +69,9 @@ def registrar_venta(
                 cantidad=item.cantidad,
                 precio_unitario=stock_dto.precio_unitario,
                 subtotal=stock_dto.subtotal,
+                producto_nombre_snapshot=stock_dto.nombre,
+                producto_codigo_snapshot=stock_dto.codigo_barras,
+                producto_unidad_snapshot=stock_dto.unidad_medida,
             )
             db.add(detalle)
 
@@ -117,9 +120,7 @@ def obtener_ventas_empresa(
             models.Venta.fecha_venta >= inicio,
             models.Venta.fecha_venta <= fin,
         )
-        .options(
-            joinedload(models.Venta.detalles).joinedload(models.DetalleVenta.producto)
-        )
+        .options(joinedload(models.Venta.detalles))
         .order_by(models.Venta.fecha_venta.desc())
         .all()
     )
@@ -157,9 +158,7 @@ def obtener_actividad_ventas(
 
     query = (
         db.query(models.Venta)
-        .options(
-            joinedload(models.Venta.detalles).joinedload(models.DetalleVenta.producto)
-        )
+        .options(joinedload(models.Venta.detalles))
         .filter(
             models.Venta.empresa_id == admin_user.empresa_id,
             models.Venta.is_active.is_(True),

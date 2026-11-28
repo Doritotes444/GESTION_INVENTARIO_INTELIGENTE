@@ -109,6 +109,8 @@ def test_registrar_venta_orders_detalles_by_producto_id_deterministically_unit(m
             cantidad_descontada=cantidad,
             subtotal=Decimal("1000.00") * cantidad,
             stock_restante=Decimal("5.00"),
+            codigo_barras=f"CB-{str(producto_id)[:8]}",
+            unidad_medida="unidad",
         )
 
     monkeypatch.setattr(

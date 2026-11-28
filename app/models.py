@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import (
     Enum as SAEnum,
@@ -140,11 +141,6 @@ class Usuario(AuditMixin, Base):
     telefono_whatsapp = Column(String(20), nullable=True, unique=True)
 
     empresa = relationship("Empresa", back_populates="usuarios")
-    ventas = relationship(
-        "Venta",
-        primaryjoin="Usuario.id == foreign(Venta.usuario_id)",
-        back_populates="usuario",
-    )
 
     __table_args__ = (
         Index("idx_usuarios_email", "email"),
@@ -179,15 +175,15 @@ class Producto(AuditMixin, Base):
     )
     foto_url = Column(String, nullable=True)
 
-    detalles_venta = relationship(
-        "DetalleVenta",
-        primaryjoin="Producto.id == foreign(DetalleVenta.producto_id)",
-        back_populates="producto",
-        passive_deletes=True,
-    )
-
     __table_args__ = (
-        UniqueConstraint("empresa_id", "codigo_barras", name="uq_producto_empresa_barras"),
+        Index(
+            "uq_producto_empresa_barras_activo",
+            "empresa_id",
+            "codigo_barras",
+            unique=True,
+            postgresql_where=text("is_active IS TRUE"),
+            sqlite_where=text("is_active = 1"),
+        ),
         Index("idx_productos_empresa", "empresa_id"),
     )
 
@@ -209,11 +205,6 @@ class Venta(AuditMixin, Base):
     usuario_id = Column(UUID(as_uuid=True), nullable=True)
     vendedor_nombre_snapshot = Column(String(100), nullable=True)
 
-    usuario = relationship(
-        "Usuario",
-        primaryjoin="foreign(Venta.usuario_id) == Usuario.id",
-        back_populates="ventas",
-    )
     detalles = relationship("DetalleVenta", back_populates="venta", cascade="all, delete-orphan")
 
     __table_args__ = (
@@ -241,13 +232,12 @@ class DetalleVenta(AuditMixin, Base):
     cantidad = Column(Numeric(10, 3), nullable=False)
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     subtotal = Column(Numeric(10, 2), nullable=False)
+    # Historical product snapshots (ADR-006 / Migration 015); nullable for legacy rows
+    producto_nombre_snapshot = Column(String(150), nullable=True)
+    producto_codigo_snapshot = Column(String(100), nullable=True)
+    producto_unidad_snapshot = Column(String(30), nullable=True)
 
     venta = relationship("Venta", back_populates="detalles")
-    producto = relationship(
-        "Producto",
-        primaryjoin="foreign(DetalleVenta.producto_id) == Producto.id",
-        back_populates="detalles_venta",
-    )
 
     __table_args__ = (
         Index("idx_detalles_venta_venta_id", "venta_id"),
@@ -275,11 +265,6 @@ class SoporteTicket(AuditMixin, Base):
         server_default="abierto",
     )
 
-    usuario = relationship(
-        "Usuario",
-        primaryjoin="foreign(SoporteTicket.usuario_id) == Usuario.id",
-        viewonly=True,
-    )
     mensajes = relationship(
         "SoporteMensaje",
         back_populates="ticket",

@@ -54,7 +54,7 @@ def exportar_ventas_excel(
             ws.append([
                 str(venta.id),
                 venta.fecha_venta.strftime("%Y-%m-%d %H:%M"),
-                detalle.producto.nombre if detalle.producto else "",
+                detalle.producto_nombre_snapshot or "",
                 detalle.cantidad,
                 float(detalle.precio_unitario),
                 float(detalle.subtotal),

@@ -31,9 +31,9 @@ class VentaCrear(BaseModel):
 
 class DetalleVentaRespuesta(BaseModel):
     """
-    producto_nombre se extrae del objeto ORM via model_validator.
-    El service debe hacer joinedload(DetalleVenta.producto) antes
-    de serializar para que este campo esté disponible.
+    Serializa cada línea de venta exclusivamente desde columnas snapshot de
+    DetalleVenta (ADR-006 / Migración 015), sin joinedload ni lectura viva de Producto.
+    Mantiene compatibilidad con filas legadas cuyos snapshots sean NULL.
     """
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,22 +43,30 @@ class DetalleVentaRespuesta(BaseModel):
     precio_unitario: float
     subtotal: float
     producto_nombre: str
+    producto_nombre_snapshot: Optional[str] = None
+    producto_codigo_snapshot: Optional[str] = None
+    producto_unidad_snapshot: Optional[str] = None
 
     @model_validator(mode="before")
     @classmethod
     def _extraer_producto_nombre(cls, data):
-        # Si viene directo del ORM (no es dict), extraemos producto.nombre
+        # Si viene directo del ORM (no es dict), lee exclusivamente campos snapshot
         if not isinstance(data, dict):
+            nombre_snapshot = getattr(data, "producto_nombre_snapshot", None)
             return {
                 "id": data.id,
                 "producto_id": data.producto_id,
                 "cantidad": data.cantidad,
                 "precio_unitario": float(data.precio_unitario),
                 "subtotal": float(data.subtotal),
-                "producto_nombre": (
-                    data.producto.nombre if data.producto else ""
-                ),
+                "producto_nombre": nombre_snapshot or "",
+                "producto_nombre_snapshot": nombre_snapshot,
+                "producto_codigo_snapshot": getattr(data, "producto_codigo_snapshot", None),
+                "producto_unidad_snapshot": getattr(data, "producto_unidad_snapshot", None),
             }
+        if "producto_nombre" not in data:
+            data = dict(data)
+            data["producto_nombre"] = data.get("producto_nombre_snapshot") or ""
         return data
 
 

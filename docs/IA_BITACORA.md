@@ -1120,3 +1120,30 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Corrección de claridad:** el nombre del Stage 4 se actualizó de `Alembic 001..013` a `Alembic head`, pues el comando ejecuta la revisión más reciente y no una numeración fija.
 
 > **La IA asistió en el análisis de causa raíz, TDD, implementación y documentación; la decisión de alcance y validación final corresponden al equipo humano.**
+
+---
+
+## Sesión 2026-11-27 — S3-3: Migración `015`, snapshots de `detalles_venta`, unicidad parcial de código de barras y retiro final de relaciones ORM cross-module
+
+### Alcance implementado (incluye la enmienda autorizada al router de reportes; sin iniciar S3-4 ni modificar frontend)
+
+- **`alembic/versions/015_snapshots_detalles_venta_y_unicidad_activa_productos.py`:**
+  - Añade `producto_nombre_snapshot VARCHAR(150)`, `producto_codigo_snapshot VARCHAR(100)` y `producto_unidad_snapshot VARCHAR(30)` (`nullable=True` para retrocompatibilidad) sin duplicar `precio_unitario`, `cantidad` ni `subtotal`.
+  - Ejecuta backfill seguro desde `productos` por `producto_id` (`COALESCE`), conservando `NULL` sin error en filas legadas sin producto coincidente.
+  - Reemplaza `uq_producto_empresa_barras` por el índice único parcial `uq_producto_empresa_barras_activo` sobre `(empresa_id, codigo_barras) WHERE is_active IS TRUE`.
+  - `downgrade()` valida ausencia de códigos duplicados activos+inactivos antes de restaurar `uq_producto_empresa_barras` y elimina únicamente las 3 columnas snapshot nuevas.
+- **`app/models.py`:** retiradas finalmente todas las relaciones ORM cross-module restantes (`Usuario.ventas`, `Venta.usuario`, `Producto.detalles_venta`, `DetalleVenta.producto`, `SoporteTicket.usuario`), con `0` usos de `viewonly=True`; añadidas las 3 columnas snapshot a `DetalleVenta` y el índice único parcial `uq_producto_empresa_barras_activo` a `Producto` (compatible con PostgreSQL y SQLite).
+- **`app/inventario/api/contracts.py` y `app/inventario/internal/service.py`:** `StockDeductionResultDTO` extendido con `codigo_barras` y `unidad_medida`.
+- **`app/services/venta_service.py` y `app/schemas/venta.py`:** `registrar_venta()` persiste los 3 snapshots por cada `DetalleVenta`; `obtener_ventas_empresa()` y `obtener_actividad_ventas()` eliminan `.joinedload(DetalleVenta.producto)`; `DetalleVentaRespuesta` serializa exclusivamente desde los snapshots (con fallback `""` para filas legadas con `NULL`).
+- **`app/services/producto_service.py`:** eliminada la reactivación/sobrescritura automática de productos inactivos en `crear_producto()`; recrear un código tras desactivación genera un UUID nuevo y dos productos activos con el mismo `(empresa_id, codigo_barras)` devuelven `409 Conflict`.
+
+### Evidencia TDD RED → GREEN, PostgreSQL, cobertura y controles estáticos
+
+- **TDD RED (antes de producción):** `7 failed, 2 passed` (`RED_EXIT=1`).
+- **TDD GREEN (suite `S3-3`):** **`9 passed (8.06s)`** (`test_tenancy_orm_decoupling.py` 5/5, `test_s3_3_snapshots_and_barcode_policy.py` 3/3, `test_migration_015_snapshots_and_barcodes.py` 1/1).
+- **Ciclo PostgreSQL real (`gestion_neiva_test`, sin leer `.env`):** `alembic upgrade head` → `015 (head)`, `alembic downgrade -1` → `014`, `alembic upgrade head` → `015 (head)` (todos `exit 0`).
+- **Suite completa y compuertas de cobertura:** **`109 passed, 0 failed, 0 skipped`** (`79.47s`), cobertura global **`81.42%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`).
+- **Controles estáticos:** `ruff check app` (`All checks passed!`), `lint-imports` (`7 kept, 0 broken`), `compileall` (`exit 0`), `git diff --check` (`exit 0`).
+- **Enmienda autorizada `S3-3A` (router de reportes):** el hallazgo residual de `app/routers/reportes.py` fue atendido con el cambio mínimo a `detalle.producto_nombre_snapshot` y la prueba `tests/unit/test_reportes_snapshot_export.py`. La prueba falló primero con `AttributeError` porque la relación `.producto` ya no existe; después pasó y comprobó que el Excel conserva el nombre histórico desde el snapshot. La migración `015` también pasó nuevamente contra PostgreSQL real (`1 passed`). `DAT-03` sigue abierto hasta completar `S3-4` y `S3-5`.
+
+> **La IA asistió en TDD, migración `015`, snapshots, verificación PostgreSQL/cobertura y documentación; las decisiones de alcance y validación final corresponden al equipo humano.**

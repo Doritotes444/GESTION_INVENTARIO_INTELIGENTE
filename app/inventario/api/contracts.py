@@ -14,3 +14,5 @@ class StockDeductionResultDTO:
     cantidad_descontada: Decimal
     subtotal: Decimal
     stock_restante: Decimal
+    codigo_barras: str
+    unidad_medida: str

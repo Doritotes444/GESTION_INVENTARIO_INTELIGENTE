@@ -18,9 +18,13 @@ def test_modelos_columnas_y_atributos():
     assert "usuario_id" in venta_cols, "La columna 'usuario_id' debe existir en la tabla ventas"
     assert "vendedor_nombre_snapshot" in venta_cols, "La columna 'vendedor_nombre_snapshot' debe existir en la tabla ventas"
 
-    # Verificar relaciones bidireccionales
-    assert hasattr(models.Usuario, "ventas"), "Usuario debe tener la relacion 'ventas'"
-    assert hasattr(models.Venta, "usuario"), "Venta debe tener la relacion 'usuario'"
+    # ADR-006 / S3-3: relaciones ORM cross-module eliminadas (solo UUID + snapshot)
+    assert not hasattr(models.Usuario, "ventas"), (
+        "Usuario.ventas cross-module relationship must be removed per ADR-006"
+    )
+    assert not hasattr(models.Venta, "usuario"), (
+        "Venta.usuario cross-module relationship must be removed per ADR-006"
+    )
 
 
 def test_trazabilidad_historica_snapshot_permanente():

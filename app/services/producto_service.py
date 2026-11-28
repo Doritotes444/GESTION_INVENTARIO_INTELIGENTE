@@ -69,34 +69,8 @@ def crear_producto(data: ProductoCrear, db: Session, commit: bool = True) -> mod
             detail="Empresa no encontrada",
         )
 
-    # pre-check: código de barras único por empresa activa
+    # pre-check: código de barras único por empresa activa (ADR-006: no reactivar inactivos)
     _validar_codigo_barras_unico(data.codigo_barras, data.empresa_id, db)
-
-    # Si existe un producto inactivo (soft-deleted) con el mismo código de barras, reactivarlo
-    producto_inactivo = (
-        db.query(models.Producto)
-        .filter(
-            models.Producto.empresa_id == data.empresa_id,
-            models.Producto.codigo_barras == data.codigo_barras,
-            models.Producto.is_active.is_(False),
-        )
-        .first()
-    )
-    if producto_inactivo:
-        producto_inactivo.nombre = data.nombre
-        producto_inactivo.precio_costo = data.precio_costo
-        producto_inactivo.precio_venta = data.precio_venta
-        producto_inactivo.cantidad_actual = data.cantidad_actual
-        producto_inactivo.unidad_medida = data.unidad_medida
-        producto_inactivo.fecha_vencimiento = data.fecha_vencimiento
-        producto_inactivo.categoria = data.categoria
-        producto_inactivo.is_active = True
-        if commit:
-            db.commit()
-            db.refresh(producto_inactivo)
-        else:
-            db.flush()
-        return producto_inactivo
 
     producto = models.Producto(
         empresa_id=data.empresa_id,

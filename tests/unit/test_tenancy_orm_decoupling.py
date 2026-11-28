@@ -1,13 +1,15 @@
-"""TDD tests for S3-2 vertical slice: tenancy FK and ORM decoupling (ADR-006).
+"""TDD tests for S3-2 + S3-3 ORM and metadata decoupling (ADR-006).
 
-Scope of S3-2 (partial milestone toward DAT-03 — NOT final DAT-03 closure):
-- Remove the 4 cross-module physical ForeignKey("empresas.id") constraints from
-  productos, ventas, soporte_tickets, and agent_commands.
-- Remove the 8 cross-module tenancy ORM relationships and cascades toward Empresa.
-- Conserve the 3 intra-module physical FKs and their ORM relationships unchanged.
-- Non-tenancy cross-module ORM relationships (Usuario <-> Venta, Producto <-> DetalleVenta,
-  SoporteTicket.usuario) remain temporarily until S3-3 (migration 015 snapshots + serializer
-  refactor) and do NOT represent final closure of DAT-03.
+Verifies:
+- Base.metadata conserves exact 3 intra-module physical FKs and 0 cross-module FKs.
+- All cross-module ORM relationships are completely removed (0 viewonly=True):
+  - Tenancy relationships to/from Empresa (removed in S3-2).
+  - Remaining cross-module relationships Usuario <-> Venta, Producto <-> DetalleVenta,
+    and SoporteTicket.usuario (removed in S3-3).
+- Decoupled empresa_id columns stay NOT NULL indexed UUIDs.
+- DetalleVenta defines historical snapshot columns without duplicating precio_unitario,
+  cantidad, or subtotal.
+- Producto replaces global tenant uniqueness with partial unique index for active rows.
 """
 from sqlalchemy import inspect as sa_inspect
 
@@ -16,7 +18,7 @@ from app.database import Base
 
 
 def test_base_metadata_conserves_exact_three_internal_fks_and_zero_tenancy_cross_fks():
-    """Base.metadata must keep only the 3 intra-module FKs and 0 cross-module tenancy FKs."""
+    """Base.metadata must keep only the 3 intra-module FKs and 0 cross-module FKs."""
     actual_fks: set[tuple[str, str, str]] = set()
     for table_name, table in Base.metadata.tables.items():
         for fk in table.foreign_keys:
@@ -43,49 +45,48 @@ def test_base_metadata_conserves_exact_three_internal_fks_and_zero_tenancy_cross
     )
 
 
-def test_tenancy_cross_module_orm_relationships_removed():
-    """All 8 cross-module tenancy ORM relationships to/from Empresa must be removed."""
-    empresa_rels = set(sa_inspect(models.Empresa).relationships.keys())
-    producto_rels = set(sa_inspect(models.Producto).relationships.keys())
-    venta_rels = set(sa_inspect(models.Venta).relationships.keys())
-    ticket_rels = set(sa_inspect(models.SoporteTicket).relationships.keys())
-    agent_rels = set(sa_inspect(models.AgentCommand).relationships.keys())
+def test_all_cross_module_orm_relationships_removed_and_only_internal_remain():
+    """Zero cross-module ORM relationships remain after S3-3 (no viewonly=True)."""
+    expected_relationships = {
+        models.Empresa: {"usuarios"},
+        models.Usuario: {"empresa"},
+        models.Producto: set(),
+        models.Venta: {"detalles"},
+        models.DetalleVenta: {"venta"},
+        models.SoporteTicket: {"mensajes"},
+        models.SoporteMensaje: {"ticket"},
+        models.AgentCommand: set(),
+    }
 
-    # 8 removed cross-module tenancy relationships
-    for rel_name in ("productos", "ventas", "soporte_tickets", "agent_commands"):
-        assert rel_name not in empresa_rels, f"Empresa.{rel_name} must be removed in S3-2"
-    assert "empresa" not in producto_rels, "Producto.empresa must be removed in S3-2"
-    assert "empresa" not in venta_rels, "Venta.empresa must be removed in S3-2"
-    assert "empresa" not in ticket_rels, "SoporteTicket.empresa must be removed in S3-2"
-    assert "empresa" not in agent_rels, "AgentCommand.empresa must be removed in S3-2"
-
-    # 3 intra-module ORM relationships conserved intact
-    assert "usuarios" in empresa_rels
-    assert "empresa" in set(sa_inspect(models.Usuario).relationships.keys())
-    assert "detalles" in venta_rels
-    assert "venta" in set(sa_inspect(models.DetalleVenta).relationships.keys())
-    assert "mensajes" in ticket_rels
-    assert "ticket" in set(sa_inspect(models.SoporteMensaje).relationships.keys())
+    for model_cls, expected_rel_names in expected_relationships.items():
+        mapper = sa_inspect(model_cls)
+        actual_rel_names = set(mapper.relationships.keys())
+        assert actual_rel_names == expected_rel_names, (
+            f"{model_cls.__name__} relationships mismatch: "
+            f"expected {expected_rel_names}, got {actual_rel_names}"
+        )
+        for rel in mapper.relationships:
+            assert rel.viewonly is False, (
+                f"{model_cls.__name__}.{rel.key} must not use viewonly=True"
+            )
 
 
-def test_non_tenancy_cross_module_relationships_remain_temporarily_until_s3_3():
-    """Temporary S3-2 bridge: non-tenancy relationships remain until S3-3 (migration 015).
+def test_detalles_venta_defines_snapshot_columns_without_duplicating_prices():
+    """DetalleVenta must define the 3 ADR-006 snapshot columns alongside existing price fields."""
+    cols = set(models.DetalleVenta.__table__.columns.keys())
+    for required_col in (
+        "producto_nombre_snapshot",
+        "producto_codigo_snapshot",
+        "producto_unidad_snapshot",
+        "precio_unitario",
+        "cantidad",
+        "subtotal",
+    ):
+        assert required_col in cols, f"Missing column {required_col} on detalles_venta"
 
-    NOTE: This explicitly documents that S3-2 is a partial vertical slice and does NOT
-    close DAT-03; Usuario <-> Venta, Producto <-> DetalleVenta, and SoporteTicket.usuario
-    will be removed in S3-3 once DetalleVenta snapshots replace live Producto joinedload.
-    """
-    usuario_rels = set(sa_inspect(models.Usuario).relationships.keys())
-    venta_rels = set(sa_inspect(models.Venta).relationships.keys())
-    producto_rels = set(sa_inspect(models.Producto).relationships.keys())
-    detalle_rels = set(sa_inspect(models.DetalleVenta).relationships.keys())
-    ticket_rels = set(sa_inspect(models.SoporteTicket).relationships.keys())
-
-    assert "ventas" in usuario_rels
-    assert "usuario" in venta_rels
-    assert "detalles_venta" in producto_rels
-    assert "producto" in detalle_rels
-    assert "usuario" in ticket_rels
+    # Ensure no duplicated price/subtotal snapshot columns were introduced
+    for forbidden_dup in ("precio_unitario_snapshot", "subtotal_snapshot", "cantidad_snapshot"):
+        assert forbidden_dup not in cols, f"Duplicated column {forbidden_dup} must not exist"
 
 
 def test_tenancy_empresa_id_columns_remain_indexed_non_null_uuids():
@@ -106,3 +107,18 @@ def test_tenancy_empresa_id_columns_remain_indexed_non_null_uuids():
         assert index_name in index_names, (
             f"Missing expected tenancy index {index_name} on {table_name}"
         )
+
+
+def test_producto_uses_partial_unique_index_for_active_barcodes():
+    """Producto must replace global uq_producto_empresa_barras with active-only partial index."""
+    table = Base.metadata.tables["productos"]
+    unique_constraint_names = {c.name for c in table.constraints if getattr(c, "name", None)}
+    assert "uq_producto_empresa_barras" not in unique_constraint_names
+
+    partial_idx = next(
+        (idx for idx in table.indexes if idx.name == "uq_producto_empresa_barras_activo"),
+        None,
+    )
+    assert partial_idx is not None, "Missing partial unique index uq_producto_empresa_barras_activo"
+    assert partial_idx.unique is True
+    assert [col.name for col in partial_idx.columns] == ["empresa_id", "codigo_barras"]
