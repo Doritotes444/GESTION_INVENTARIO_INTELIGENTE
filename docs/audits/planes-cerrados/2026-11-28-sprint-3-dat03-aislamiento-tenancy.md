@@ -1,6 +1,6 @@
 # Sprint 3 cerrado — DAT-03: aislamiento de tenancy mediante UUID y fachadas
 
-**Fecha de cierre:** 2026-11-28  
+**Fecha de cierre:** 2026-11-28
 **Estado:** cerrado. `DAT-03` queda **conforme** para el MVP.
 
 ## Alcance completado
