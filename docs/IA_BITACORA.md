@@ -1183,3 +1183,10 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Estado:** S3-5A/B completadas; S3-5C y el cierre de `DAT-03` permanecen pendientes de suite completa, cobertura y CI del commit correspondiente.
 
 > **La IA asistió en diseño de pruebas, sincronización documental y verificación; las decisiones y validación final corresponden al equipo humano.**
+
+### Cierre certificado de S3-5C y DAT-03
+
+- **CI final:** [Run `#46163019795`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46163019795) sobre `0e419ec` concluyó `completed / success` en backend y frontend.
+- **Backend CI:** migraciones PostgreSQL, `ruff`, `compileall`, import-linter, E2E y artefacto de cobertura verdes; **`119 passed, 0 failed, 0 skipped, 13 warnings in 47.59s`**, cobertura global **`82.39%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`), artefacto `backend-coverage-xml` ID `15269753448` (9,076 bytes).
+- **Frontend CI:** Voice FSM, build, Playwright móvil, Lighthouse y artefacto de evidencia verdes.
+- **Decisión de cierre:** S3-5 se completa y `DAT-03` queda cerrado. El detalle histórico se archiva en `docs/audits/planes-cerrados/2026-11-28-sprint-3-dat03-aislamiento-tenancy.md`; el trabajo vigente continúa en Sprint 4.
