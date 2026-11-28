@@ -1190,3 +1190,30 @@ Comando: `.\.venv\Scripts\pytest.exe tests/unit/test_domain_unit.py::test_regist
 - **Backend CI:** migraciones PostgreSQL, `ruff`, `compileall`, import-linter, E2E y artefacto de cobertura verdes; **`119 passed, 0 failed, 0 skipped, 13 warnings in 47.59s`**, cobertura global **`82.39%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`), artefacto `backend-coverage-xml` ID `15269753448` (9,076 bytes).
 - **Frontend CI:** Voice FSM, build, Playwright móvil, Lighthouse y artefacto de evidencia verdes.
 - **Decisión de cierre:** S3-5 se completa y `DAT-03` queda cerrado. El detalle histórico se archiva en `docs/audits/planes-cerrados/2026-11-28-sprint-3-dat03-aislamiento-tenancy.md`; el trabajo vigente continúa en Sprint 4.
+
+---
+
+## Sesión 2026-11-28 — S4-1: Migración de routers `auth`, `empresas` y `usuarios` a `AuthTenancyFacade`
+
+### Alcance implementado (sin modificar `app/dependencies.py`, `app/services/*`, `.importlinter`, modelos ni otros routers)
+
+- **Contratos inmutables añadidos (`app/auth_tenancy/api/contracts.py` y `api/__init__.py`):**
+  - `CompanyDetailDTO` (datos de empresa incluyendo `trial_expires_at`, `created_at` y `plan`).
+  - `UserAccountDTO` (perfil completo inmutable de usuario/cajero).
+  - `AuthTokenDTO` (`access_token`, `token_type`, `usuario: UserAccountDTO`).
+  - Conservados sin cambios `CompanySummaryDTO` y `UserSummaryDTO`.
+- **Fachada pública (`app/auth_tenancy/api/facade.py`) y servicio interno (`app/auth_tenancy/internal/service.py`):**
+  - Encapsulada en `app/auth_tenancy/internal/service.py` la lógica de registro simple, registro atómico con empresa y trial de 15 días, login con bcrypt/JWT, perfil `/me`, creación/lectura de empresa con aislamiento tenant, listado/creación/activación/desactivación de cajeros con `SELECT FOR UPDATE` y tope de 3 cajeros activos en Plan Básico, sin filtrar entidades ORM hacia los routers.
+  - Métodos públicos expuestos en `AuthTenancyFacade`: `registrar_usuario`, `registrar_usuario_con_empresa`, `login_usuario`, `obtener_perfil_usuario`, `crear_empresa`, `obtener_empresa`, `obtener_empresa_para_usuario`, `listar_cajeros`, `crear_cajero` y `cambiar_estado_cajero` (además de `ensure_active_company` y `ensure_company_seller`).
+- **Routers migrados (`app/routers/auth.py`, `app/routers/empresas.py`, `app/routers/usuarios.py`):**
+  - `0` imports desde `app.services`, `0` imports desde `*.internal` y `0` queries ORM directas; todos los endpoints delegan exclusivamente en `AuthTenancyFacade` preservando los contratos HTTP intactos.
+
+### Evidencia TDD RED → GREEN y controles ejecutados
+
+- **TDD RED (antes de producción):** `pytest tests/module_integration/test_s4_1_auth_tenancy_routers_facade.py -v` → **`2 failed, 3 passed`** (`RED_EXIT=1`).
+- **TDD GREEN (`S4-1`):** `pytest tests/module_integration/test_s4_1_auth_tenancy_routers_facade.py -v` → **`5 passed`** (`exit 0`).
+- **Regresión dirigida:** `pytest tests/test_auth.py tests/test_entitlements_trial.py tests/test_fase2_backend_rbac.py tests/test_owasp_security.py -v` → **`25 passed`** (`exit 0`).
+- **Suite completa y cobertura:** `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`124 passed, 0 failed, 0 skipped`** (`110.87s`), cobertura global **`81.76%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`).
+- **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`), `python -m compileall -q app tests` (`exit 0`), `git diff --check` (`exit 0`).
+
+> **La IA asistió en análisis, implementación y pruebas; las decisiones y validación final corresponden al equipo humano.**

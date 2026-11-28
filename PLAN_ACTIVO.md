@@ -1145,13 +1145,19 @@ teclado + LCP), YA que el guion usa las tomas reales. Luego QA1 (Gemini) del lan
 >   - [x] **S3-5C — Certificación final y evidencia:** ciclo PostgreSQL local `alembic upgrade head → downgrade -1 → upgrade head` terminado en `015 (head)` y pruebas específicas `DAT-03`/migraciones en verde (`10 passed`). CI [Run `#46163019795`](https://github.com/Tomasberserk/GESTION_INVENTARIO_INTELIGENTE/actions/runs/46163019795) verde: `119 passed, 0 failed, 0 skipped`, cobertura global `82.39%`, `pos_ventas` `100%`, migraciones, E2E y controles estáticos en verde. **`DAT-03` cerrado.**
 >
 > ### Sprint 4 — Rutas por fachadas y cierre de sustentación
-> - [ ] **S4-1 — Migración de routers `auth`, `empresas` y `usuarios` a `AuthTenancyFacade`:**
+> - [x] **S4-1 — Migración de routers `auth`, `empresas` y `usuarios` a `AuthTenancyFacade` (completado localmente):**
 >   - **Objetivo:** Enrutar los endpoints de identidad/tenancy/RBAC exclusivamente por `AuthTenancyFacade` moviendo lógica interna a `app/auth_tenancy/internal/`.
->   - **Archivo / área afectada:** `app/auth_tenancy/*`, `app/routers/auth.py`, `empresas.py`, `usuarios.py`.
+>   - **Archivo / área afectada:** `app/auth_tenancy/api/contracts.py`, `app/auth_tenancy/api/__init__.py`, `app/auth_tenancy/api/facade.py`, `app/auth_tenancy/internal/service.py`, `app/routers/auth.py`, `app/routers/empresas.py`, `app/routers/usuarios.py`, `tests/module_integration/test_s4_1_auth_tenancy_routers_facade.py`.
 >   - **Dependencia:** S3-5.
 >   - **Riesgo:** Medio (regresión en registro, login, trial o límite de cajeros).
->   - **Comando exacto de verificación:** `.\.venv\Scripts\pytest.exe tests/test_auth.py tests/test_entitlements_trial.py tests/test_fase2_backend_rbac.py tests/test_owasp_security.py -v`
->   - **Criterio de salida medible:** 100% de tests pasan y 0 imports de `app.services` en los 3 routers.
+>   - **Comando exacto de verificación:** `.\.venv\Scripts\pytest.exe tests/test_auth.py tests/test_entitlements_trial.py tests/test_fase2_backend_rbac.py tests/test_owasp_security.py tests/module_integration/test_s4_1_auth_tenancy_routers_facade.py -v && .\.venv\Scripts\pytest.exe tests -q && .\.venv\Scripts\ruff.exe check app && .\.venv\Scripts\lint-imports.exe && .\.venv\Scripts\python.exe -m compileall -q app tests && git diff --check`
+>   - **Criterio de salida medible:** 100% de tests pasan y 0 imports de `app.services`, `*.internal` ni queries ORM directas en los 3 routers.
+>   - **Evidencia verificada (2026-11-28, local `.venv` Python `3.12.13` + PostgreSQL `gestion_neiva_test`):**
+>     - **TDD RED (antes de migrar):** `2 failed, 3 passed` (`RED_EXIT=1`) — fallaron el guard AST de imports en `auth.py`/`empresas.py`/`usuarios.py` y la ausencia de métodos públicos/DTOs en `AuthTenancyFacade`.
+>     - **TDD GREEN (nuevas `S4-1`):** `tests/module_integration/test_s4_1_auth_tenancy_routers_facade.py` → **`5 passed`** (`exit 0`, verificando 0 imports de `app.services`, 0 imports `*.internal`, 0 queries ORM directas, DTOs inmutables `AuthTokenDTO`/`CompanyDetailDTO`/`UserAccountDTO`, superadmin `POST /empresas/`, `/registro`, `/token`, `/me`, aislamiento `/empresas/{id}` y límite de 3 cajeros Plan Básico).
+>     - **Regresión dirigida:** `test_auth.py` + `test_entitlements_trial.py` + `test_fase2_backend_rbac.py` + `test_owasp_security.py` → **`25 passed`** (`exit 0`).
+>     - **Suite completa y cobertura:** `pytest tests -q -rs --cov=app --cov-fail-under=80` → **`124 passed, 0 failed, 0 skipped`** (`110.87s`), cobertura global **`81.76%`** (`>=80%`), `app/pos_ventas/*` **`100%`** (`>=90%`).
+>     - **Controles estáticos e higiene:** `ruff check app` (`All checks passed!`), `lint-imports` (`Contracts: 7 kept, 0 broken.`, 84 archivos, 149 dependencias), `compileall` (`exit 0`), `git diff --check` (`exit 0`). `app/dependencies.py` y `app/services/*` permanecieron intactos sin ampliar alcance.
 > - [ ] **S4-2 — Migración de routers `productos` y `ventas` a `InventarioFacade` y `VentasFacade`:**
 >   - **Objetivo:** Eliminar bypass hacia `app/services/producto_service.py` y `venta_service.py` y quitar la delegación inversa desde `app/pos_ventas/internal/service.py`.
 >   - **Archivo / área afectada:** `app/inventario/*`, `app/pos_ventas/*`, `app/routers/productos.py`, `ventas.py`.
